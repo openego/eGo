@@ -305,8 +305,75 @@ def etrago_operating_costs(network):
     operating_costs = operating_costs.append(tgc)
 
     # power_price = power_price.T.iloc[0]
-
     return operating_costs
+
+
+def etrago_investment_costs(network):
+    """Calculate electrical investment costs for the simulated period."""
+    columns = ["component", "voltage_level", "differentiation", "capital_cost"]
+    parts = []
+
+    components = [
+        ("lines", "s_nom", "s_nom_min", "grid"),
+        ("transformers", "s_nom", "s_nom", "grid"),
+        ("links", "p_nom", "p_nom_min", "grid"),
+        ("storage_units", "p_nom", "p_nom_min", "storage"),
+    ]
+
+    for name, capacity, baseline, component in components:
+        table = getattr(network, name)
+        if table.empty:
+            continue
+
+        selected = table.loc[table[f"{capacity}_extendable"]].copy()
+        if name == "links":
+            selected = selected.loc[selected["carrier"] == "DC"].copy()
+        if selected.empty:
+            continue
+
+        bus_column = "bus" if name == "storage_units" else "bus0"
+        country0 = selected[bus_column].map(network.buses["country"])
+        voltage = selected[bus_column].map(network.buses["v_nom"])
+
+        if country0.isna().any() or voltage.isna().any():
+            raise ValueError(f"Missing bus country or voltage for {name}.")
+
+        costs = pd.DataFrame(index=selected.index)
+        costs["component"] = component
+        costs["capital_cost"] = (
+            selected[f"{capacity}_opt"] - selected[baseline]
+        ) * selected["capital_cost"]
+
+        costs["voltage_level"] = "unknown"
+        costs.loc[voltage >= 380, "voltage_level"] = "ehv"
+        costs.loc[voltage.between(110, 220), "voltage_level"] = "hv"
+
+        if costs["voltage_level"].eq("unknown").any():
+            raise ValueError(f"Unsupported voltage level for {name}.")
+
+        costs["differentiation"] = "foreign"
+        costs.loc[country0.eq("DE"), "differentiation"] = "domestic"
+
+        if name != "storage_units":
+            country1 = selected["bus1"].map(network.buses["country"])
+            if country1.isna().any():
+                raise ValueError(f"Missing bus1 country for {name}.")
+            cross_border = country0.eq("DE") != country1.eq("DE")
+            costs.loc[cross_border, "differentiation"] = "cross-border"
+
+        parts.append(costs[columns])
+
+    if not parts:
+        return pd.DataFrame(columns=columns)
+
+    return (
+        pd.concat(parts, ignore_index=True)
+        .groupby(
+            ["component", "voltage_level", "differentiation"],
+            as_index=False,
+        )["capital_cost"]
+        .sum()
+    )
 
 
 def etrago_grid_investment(network, json_file, session):

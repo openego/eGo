@@ -21,12 +21,12 @@
 of eGo in order to build the eGo application container.
 """
 
-import logging
 import json
+import logging
 import os
 
-import pandas as pd
 import geopandas as gpd
+import pandas as pd
 import saio
 
 if "READTHEDOCS" not in os.environ:
@@ -41,26 +41,22 @@ if "READTHEDOCS" not in os.environ:
     from etrago.appl import run_etrago
     from sqlalchemy.orm import sessionmaker
 
-    from ego.tools.economics import etrago_convert_overnight_cost
+    from ego.mv_clustering.database import get_engine, sshtunnel
+    from ego.mv_clustering.mv_clustering import cluster_workflow, identify_focus_grids
+    from ego.tools.economics import (
+        etrago_convert_overnight_cost,
+        etrago_investment_costs,
+    )
     from ego.tools.edisgo_integration import EDisGoNetworks
     from ego.tools.plots import (
         igeoplot,
         plot_edisgo_cluster,
         plot_grid_storage_investment,
-        plot_line_expansion,
-        plot_storage_expansion,
-        plot_storage_use,
-        power_price_plot,
     )
-
     from ego.tools.utilities import (
         get_scenario_setting,
-        validate_etrago_edisgo_interface
+        validate_etrago_edisgo_interface,
     )
-
-    from ego.mv_clustering.mv_clustering import (cluster_workflow, identify_focus_grids)
-    
-    from ego.mv_clustering.database import get_engine, sshtunnel
 
 logger = logging.getLogger("ego")
 
@@ -106,18 +102,18 @@ class eGo:
         None.
 
         """
-        # Set focus region:             
+        # Set focus region:
         self.focus_region = self._setup_focus_region()
-        
+
         # Perform MV grid clustering
         self._mvlv_grid_choice_mode = self._json_file["eDisGo"]["choice_mode"]
         self.set_mvlv_grid_choice()
 
         # Run eTraGo for optimizing the eHV/HV grid
         self.etrago = self._setup_etrago()
-        if self.etrago is not None:      
+        if self.etrago is not None:
             self._json_file["eTraGo"] = self.etrago.args
-        
+
         # Run eDisGo for optimizing MV/LV grids
         self.edisgo = self._setup_edisgo()
 
@@ -149,20 +145,33 @@ class eGo:
         Setup focus region in ego object as gpd dataframe
         """
         focus_region = None
-        
+
         if self._json_file["eGo"]["csv_import_eTraGo"]:
-            with open(self._json_file["eGo"]["csv_import_eTraGo"]+"args.json", "r", encoding="utf-8") as f:
+            with open(
+                self._json_file["eGo"]["csv_import_eTraGo"] + "args.json",
+                "r",
+                encoding="utf-8",
+            ) as f:
                 etrago_args = json.load(f)
             network_clustering = etrago_args.get("network_clustering", {})
             focus_region = network_clustering.get("method", {}).get("focus_region")
             if focus_region is not None:
-                logger.info(f"Within the imported eTraGo data, a focus region is defined: {focus_region}")
-            
-        elif self._json_file["eTraGo"].get("network_clustering", {}).get("method", {}).get("focus_region"):            
-            focus_region = self._json_file["eTraGo"]["network_clustering"]["method"].get("focus_region")
-            
+                logger.info(
+                    f"Within the imported eTraGo data, a focus region is defined: {focus_region}"
+                )
+
+        elif (
+            self._json_file["eTraGo"]
+            .get("network_clustering", {})
+            .get("method", {})
+            .get("focus_region")
+        ):
+            focus_region = self._json_file["eTraGo"]["network_clustering"][
+                "method"
+            ].get("focus_region")
+
         if focus_region is not None:
-            
+
             if isinstance(focus_region, list):
                 if "oep.iks.cs.ovgu.de" in str(self.engine.url):
                     saio.register_schema("tables", self.engine)
@@ -194,7 +203,7 @@ class eGo:
         cfg = self._json_file
 
         if cfg["eGo"].get("csv_import_eTraGo"):
-            
+
             logger.info("Import eTraGo network from csv files")
             return Etrago(results_folder_name=cfg["eGo"]["csv_import_eTraGo"])
 
@@ -217,8 +226,10 @@ class eGo:
 
             etrago_args = deep_merge(default_args, cfg["eTraGo"])
             # unify path to the path given in the superordinate eGo section
-            etrago_args['export_results_path'] = cfg["eGo"]["result_export_path"]+"/etrago_results"
-            
+            etrago_args["export_results_path"] = (
+                cfg["eGo"]["result_export_path"] + "/etrago_results"
+            )
+
             logger.info("Create eTraGo network calculated by eGo")
             return run_etrago(args=etrago_args, json_path=None)
 
@@ -257,28 +268,19 @@ class eGo:
             columns=["component", "voltage_level", "capital_cost"]
         )
         _grid_ehv = None
-        extendable = self._json_file["eTraGo"].get("extendable", {})
-        extendable_list = (
-            extendable
-            if isinstance(extendable, list)
-            else extendable.get("extendable_components", [])
-        )
-        if self.etrago is not None and "network" in extendable_list:
-            _grid_ehv = self.etrago.grid_investment_costs
-            _grid_ehv["component"] = "grid"
-
-            self._total_inv_cost = pd.concat(
-                [self._total_inv_cost, _grid_ehv], ignore_index=True
-            )
-
         _storage = None
-        if self.etrago is not None and "storage" in extendable_list:
-            _storage = self.etrago.storage_investment_costs
-            _storage["component"] = "storage"
 
-            self._total_inv_cost = pd.concat(
-                [self._total_inv_cost, _storage], ignore_index=True
-            )
+        if self.etrago is not None:
+            costs = etrago_investment_costs(self.etrago.network)
+            self._total_inv_cost = costs
+
+            grid_costs = costs.loc[costs["component"] == "grid"]
+            storage_costs = costs.loc[costs["component"] == "storage"]
+
+            if not grid_costs.empty:
+                _grid_ehv = grid_costs.copy()
+            if not storage_costs.empty:
+                _storage = storage_costs.copy()
 
         _grid_mv_lv = None
         if self._json_file["eGo"]["eDisGo"] is True:
@@ -298,10 +300,10 @@ class eGo:
             not self._total_inv_cost.empty
             and self._json_file["eTraGo"].get("end_snapshot") is not None
         ):
-            self._total_investment_costs["overnight_costs"] = (
-                etrago_convert_overnight_cost(
-                    self._total_investment_costs["capital_cost"], self._json_file
-                )
+            self._total_investment_costs[
+                "overnight_costs"
+            ] = etrago_convert_overnight_cost(
+                self._total_investment_costs["capital_cost"], self._json_file
             )
         else:
             self._total_investment_costs["overnight_costs"] = None
@@ -341,10 +343,21 @@ class eGo:
 
             if integrated_share > 0:
 
-                ehv_stor_idx = costs_df.index[
+                domestic_ehv_storage = costs_df.index[
                     (costs_df["component"] == "storage")
                     & (costs_df["voltage_level"] == "ehv")
-                ][0]
+                    & (costs_df["differentiation"] == "domestic")
+                ]
+
+                if len(domestic_ehv_storage) != 1:
+                    logger.warning(
+                        "Skipping MV storage allocation: expected exactly one "
+                        "domestic EHV storage cost row, found %d.",
+                        len(domestic_ehv_storage),
+                    )
+                    return
+
+                ehv_stor_idx = domestic_ehv_storage[0]
 
                 int_capital_costs = (
                     costs_df.loc[ehv_stor_idx]["capital_cost"] * integrated_share
@@ -479,6 +492,13 @@ class eGo:
 
         return self._total_operation_costs
 
+    def plot_transmission_grid(self, *args, **kwargs):
+        """Plot the transmission grid using eTraGo's plot_grid method.
+
+        All arguments are forwarded to self.etrago.plot_grid.
+        """
+        return self.etrago.plot_grid(*args, **kwargs)
+
     def plot_total_investment_costs(self, filename=None, display=False, **kwargs):
         """Plot total investment costs"""
 
@@ -490,22 +510,6 @@ class eGo:
             self._total_investment_costs, filename=filename, display=display, **kwargs
         )
 
-    def plot_power_price(self, filename=None, display=False):
-        """Plot power prices per carrier of calculation"""
-        if filename is None:
-            filename = "results/plot_power_price.pdf"
-            display = True
-
-        return power_price_plot(self, filename=filename, display=display)
-
-    def plot_storage_usage(self, filename=None, display=False):
-        """Plot storage usage by charge and discharge"""
-        if filename is None:
-            filename = "results/plot_storage_usage.pdf"
-            display = True
-
-        return plot_storage_use(self, filename=filename, display=display)
-
     def plot_edisgo_cluster(self, filename=None, display=False, **kwargs):
         """Plot the Clustering of selected Dingo networks"""
         if filename is None:
@@ -513,16 +517,6 @@ class eGo:
             display = True
 
         return plot_edisgo_cluster(self, filename=filename, display=display, **kwargs)
-
-    def plot_line_expansion(self, **kwargs):
-        """Plot line expantion per line"""
-
-        return plot_line_expansion(self, **kwargs)
-
-    def plot_storage_expansion(self, **kwargs):
-        """Plot storage expantion per bus"""
-
-        return plot_storage_expansion(self, **kwargs)
 
     @property
     def iplot(self):
@@ -540,7 +534,9 @@ class eGo:
             Dataframe containing the clustered MV grids and their weightings
 
         """
-        cluster_df = cluster_workflow(config=self._json_file, focus_region = self.focus_region)
+        cluster_df = cluster_workflow(
+            config=self._json_file, focus_region=self.focus_region
+        )
         # Filter for clusters with representatives.
         cluster_df = cluster_df[cluster_df["representative"].astype(bool)]
         return cluster_df
@@ -575,9 +571,13 @@ class eGo:
             choice_df["the_selected_network_id"] = cluster_df["representative"]
             choice_df["no_of_points_per_cluster"] = cluster_df["n_grids_per_cluster"]
             choice_df["represented_grids"] = cluster_df["represented_grids"]
-            
+
             if self.focus_region is not None:
-                logger.info("Calculating {} representative MV grids within focus region".format(n_clusters))
+                logger.info(
+                    "Calculating {} representative MV grids within focus region".format(
+                        n_clusters
+                    )
+                )
             else:
                 logger.info("Calculating {} representative MV grids".format(n_clusters))
 
@@ -593,44 +593,55 @@ class eGo:
             logger.info("Calculating manually chosen MV grids {}".format(man_grids))
 
         elif self._mvlv_grid_choice_mode in ["all", "focus_region"]:
-            
+
             working_grids_path = os.path.join(
                 self._json_file["eDisGo"]["grid_path"], "working_grids.csv"
             )
-            if not os.path.isfile(working_grids_path): 
+            if not os.path.isfile(working_grids_path):
                 logger.warning(
                     "working_grids.csv is missing. Assuming that all grids are working."
-                    )
+                )
                 working_grids = None
-            else: 
+            else:
                 working_grids = pd.read_csv(working_grids_path, index_col=0)
-                
+
             if self.focus_region is not None:
-                mv_grids_in_focus_region = identify_focus_grids(config=self._json_file, focus_region=self.focus_region) 
-            
-            if working_grids is not None: 
+                mv_grids_in_focus_region = identify_focus_grids(
+                    config=self._json_file, focus_region=self.focus_region
+                )
+
+            if working_grids is not None:
                 working_grids = working_grids[
-                    working_grids.index.isin(mv_grids_in_focus_region.bus_id)]
+                    working_grids.index.isin(mv_grids_in_focus_region.bus_id)
+                ]
             else:
                 working_grids = pd.DataFrame(
-                    index = mv_grids_in_focus_region.bus_id,
-                    data={"working":True})
+                    index=mv_grids_in_focus_region.bus_id, data={"working": True}
+                )
 
-            choice_df["the_selected_network_id"] = working_grids[working_grids["working"]].index.tolist()
+            choice_df["the_selected_network_id"] = working_grids[
+                working_grids["working"]
+            ].index.tolist()
             choice_df["no_of_points_per_cluster"] = 1
             choice_df["represented_grids"] = [
                 [mv_grid_id] for mv_grid_id in choice_df["the_selected_network_id"]
             ]
 
             if self.focus_region is not None:
-                logger.info("Calculating all available {} MV grids within focus region".format(len(working_grids)))
+                logger.info(
+                    "Calculating all available {} MV grids within focus region".format(
+                        len(working_grids)
+                    )
+                )
             else:
-                logger.info("Calculating all available {} MV grids".format(len(working_grids)))
+                logger.info(
+                    "Calculating all available {} MV grids".format(len(working_grids))
+                )
 
         choice_df = choice_df.sort_values("no_of_points_per_cluster", ascending=False)
 
         self.mvlv_grid_choice = choice_df
-        
+
     @classmethod
     def import_results(cls, path):
 
@@ -649,7 +660,7 @@ class eGo:
             logger.info("No eTraGo results found in %s", etrago_path)
 
         if os.path.isfile(os.path.join(path, "grid_choice.csv")):
-            cfg["eGo"]["eDisGo"] = True            
+            cfg["eGo"]["eDisGo"] = True
             cfg["eGo"]["csv_import_eDisGo"] = path
             ego.mvlv_grid_choice = None
             ego.edisgo = ego._setup_edisgo()
@@ -662,7 +673,7 @@ class eGo:
         return ego
 
     validate_interface = validate_etrago_edisgo_interface
-    
+
     # write_results_to_db():
     logging.info("Initialisation of eGo Results")
 

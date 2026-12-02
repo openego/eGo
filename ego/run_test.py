@@ -91,14 +91,6 @@ def ego_testing(ego):
     except:
         logger.info("ego.plot_total_investment_costs failed testing")
     try:
-        ego.plot_power_price(filename="results/plot_power_price.pdf")
-    except:
-        logger.info("ego.plot_power_price failed testing")
-    try:
-        ego.plot_storage_usage(filename="results/plot_storage_usage.pdf")
-    except:
-        logger.info("ego.plot_storage_usage failed testing")
-    try:
         ego.iplot
     except:
         logger.info("ego.iplot failed testing")
@@ -107,29 +99,12 @@ def ego_testing(ego):
     except:
         logger.info(" plot_edisgo_cluster failed testing")
     try:
-        ego.plot_line_expansion(
-            column="investment_costs", filename="results/investment_costs.pdf"
+        ego.plot_transmission_grid(
+            line_colors="v_nom",
+            filename="results/transmission_grid_voltage_levels.pdf",
         )
-    except:
-        logger.info(" plot_line_expansion failed testing")
-    try:
-        ego.plot_line_expansion(
-            column="overnight_costs", filename="results/overnight_costs.pdf"
-        )
-    except:
-        logger.info(" plot_line_expansion failed testing")
-    try:
-        ego.plot_line_expansion(
-            column="s_nom_expansion", filename="results/s_nom_expansion.pdf"
-        )
-    except:
-        logger.info(" plot_line_expansion failed testing")
-    try:
-        ego.plot_storage_expansion(
-            column="overnight_costs", filename="results/storage_capital_investment.pdf"
-        )
-    except:
-        logger.info(" plot_storage_expansion failed testing")
+    except Exception:
+        logger.exception("ego.plot_transmission_grid failed testing")
 
 
 def main():

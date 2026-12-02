@@ -34,11 +34,12 @@ if not "READTHEDOCS" in os.environ:
     import pyproj as proj
 
     from geoalchemy2 import *
-    from pypsa import Network as PyPSANetwork
     from shapely.geometry import MultiPolygon, Point, Polygon
 
-    from ego.tools.economics import etrago_convert_overnight_cost
-    from ego.tools.utilities import open_oedb_session
+    from ego.tools.economics import (
+        edisgo_convert_capital_costs,
+        etrago_convert_overnight_cost,
+    )
 
     try:
         import branca.colormap as cm
@@ -129,235 +130,6 @@ def ego_colore():
     return colors
 
 
-def plot_storage_expansion(
-    ego, filename=None, dpi=300, column="overnight_costs", scaling=1
-):
-    """Plot line expantion
-
-    Parameters
-    ----------
-    ego : :class:`ego.tools.io.eGo`
-        eGo ``eGo`` inclueds eTraGo and eDisGo results
-    filename: str
-        Filename and/or path of location to store graphic
-    dpi: int
-        dpi value of graphic
-    column: str
-        column name of eTraGo's line costs. Default: ``overnight_costs`` in EURO.
-        Also available ``s_nom_expansion`` in MVA or
-        annualized ``investment_costs`` in EURO
-    scaling: numeric
-        Factor to scale storage size of bus_sizes
-
-    Returns
-    -------
-    plot :obj:`matplotlib.pyplot.show`
-            https://matplotlib.org/api/pyplot_api.html#matplotlib.pyplot.show
-    """
-
-    network = ego.etrago.network
-    json_file = ego.json_file
-
-    # get storage values
-    if "storage" in ego.json_file["eTraGo"]["extendable"]:
-        storage_inv = network.storage_units[network.storage_units.capital_cost > 0.0]
-        storage_inv["investment_costs"] = (
-            storage_inv.capital_cost * storage_inv.p_nom_opt
-        )
-        storage_inv["overnight_costs"] = etrago_convert_overnight_cost(
-            storage_inv["investment_costs"], json_file
-        )
-
-    msd_max = storage_inv[column].max()
-    msd_median = storage_inv[column].median()
-    msd_min = storage_inv[column].min()
-
-    if (msd_max - msd_min) > 1.0e5:
-
-        if msd_max != 0:
-            LabelVal = int(log10(msd_max))
-        else:
-            LabelVal = 0
-        if LabelVal < 0:
-            LabelUnit = "€"
-            msd_max, msd_median, msd_min = (
-                msd_max * 1000,
-                msd_median * 1000,
-                msd_min * 1000,
-            )
-            storage_inv[column] = storage_inv[column] * 1000
-        elif LabelVal < 3:
-            LabelUnit = "k €"
-        else:
-            LabelUnit = "M €"
-            msd_max, msd_median, msd_min = (
-                msd_max / 1000,
-                msd_median / 1000,
-                msd_min / 1000,
-            )
-            storage_inv[column] = storage_inv[column] / 1000
-    else:
-        LabelUnit = "€"
-
-    # start plotting
-    figsize = 6, 6
-    fig, ax = plt.subplots(1, 1, figsize=(figsize))
-
-    bus_sizes = storage_inv[column] * scaling
-
-    if column == "investment_costs":
-        title = "Annualized Storage costs per timestep"
-        ltitel = "Storage costs"
-    if column == "overnight_costs":
-        title = "Total Expansion Costs Overnight"
-        ltitel = "Storage costs"
-    if column == "p_nom_opt":
-        title = "Storage Expansion in MVA"
-        ltitel = "Storage size"
-        LabelUnit = "kW"
-    if column not in ["investment_costs", "overnight_costs", "p_nom_opt"]:
-        title = "unknown"
-        ltitel = "unknown"
-        LabelUnit = "unknown"
-
-    if sum(storage_inv[column]) == 0:
-        sc = network.plot(bus_sizes=0, ax=ax, title="No storage expantion")
-    else:
-        sc = network.plot(
-            bus_sizes=bus_sizes,
-            bus_colors="g",
-            # bus_cmap=
-            # line_colors='gray',
-            title=title,
-            line_widths=0.3,
-        )
-
-    ax.set_alpha(0.4)
-
-    # add legend
-    for area in [msd_max, msd_median, msd_min]:
-        plt.scatter(
-            [],
-            [],
-            c="white",
-            s=area * scaling,
-            label="= " + str(round(area, 0)) + LabelUnit + " ",
-        )
-
-    plt.legend(
-        scatterpoints=1,
-        labelspacing=1,
-        title=ltitel,
-        loc="upper left",
-        shadow=True,
-        fontsize="x-large",
-    )
-
-    ax.autoscale(tight=True)
-
-    if filename is None:
-        plt.show()
-    else:
-        fig = ax.get_figure()
-        fig.set_size_inches(10, 8, forward=True)
-        fig.savefig(filename, dpi=dpi)
-        plt.close()
-
-
-def plot_line_expansion(ego, filename=None, dpi=300, column="overnight_costs"):
-    """Plot line expantion
-
-    Parameters
-    ----------
-    ego : :class:`ego.tools.io.eGo`
-        eGo ``eGo`` inclueds eTraGo and eDisGo results
-    filename: str
-        Filename and or path of location to store graphic
-    dpi: int
-        dpi value of graphic
-    column: str
-        column name of eTraGo's line costs. Default: ``overnight_costs`` in EUR.
-        Also available ``s_nom_expansion`` in MVA or
-        annualized ``investment_costs`` in EUR
-
-    Returns
-    -------
-    plot :obj:`matplotlib.pyplot.show`
-            https://matplotlib.org/api/pyplot_api.html#matplotlib.pyplot.show
-    """
-
-    network = ego.etrago.network
-    json_file = ego.json_file
-
-    # get values
-    if "network" in ego.json_file["eTraGo"]["extendable"]:
-        network.lines["s_nom_expansion"] = network.lines.s_nom_opt.subtract(
-            network.lines.s_nom, axis="index"
-        )
-        network.lines["investment_costs"] = network.lines.s_nom_expansion.multiply(
-            network.lines.capital_cost, axis="index"
-        )
-        network.lines["overnight_costs"] = etrago_convert_overnight_cost(
-            network.lines["investment_costs"], json_file
-        )
-
-    else:
-        network.lines["s_nom_expansion"] = None
-        network.lines["investment_costs"] = None
-        network.lines["overnight_costs"] = None
-
-    # start plotting
-    figsize = 10, 8
-    fig, ax = plt.subplots(1, 1, figsize=(figsize))
-
-    cmap = plt.cm.jet
-
-    if column == "s_nom_expansion":
-        line_value = network.lines[column]
-        title = "Line expansion in MVA"
-    if column == "overnight_costs":
-        line_value = network.lines[column]
-        title = "Total Expansion Costs in € per line"
-    if column == "investment_costs":
-        line_value = network.lines[column]
-        title = "Annualized Expansion Costs in € per line and time step"
-
-    line_widths = line_value / line_value.max()
-
-    lc = network.plot(
-        ax=ax,
-        line_colors=line_value,
-        line_cmap=cmap,
-        title=title,
-        line_widths=line_widths,
-    )
-
-    boundaries = [min(line_value), max(line_value)]
-
-    v = np.linspace(boundaries[0], boundaries[1], 101)
-    print(v.dtype.name)
-    # colorbar
-    cb = plt.colorbar(lc[1], boundaries=v, ticks=v[0:101:10], ax=ax)
-    cb.set_clim(vmin=boundaries[0], vmax=boundaries[1])
-
-    if column == "s_nom_expansion":
-        cb.set_label("Expansion in MVA per line")
-    if column == "overnight_costs":
-        cb.set_label("Total Expansion Costs in € per line")
-    if column == "investment_costs":
-        cb.set_label("Annualized Expansion Costs in € per line")
-
-    ax.autoscale(tight=True)
-
-    if filename is None:
-        plt.show()
-    else:
-        fig = ax.get_figure()
-        fig.set_size_inches(10, 8, forward=True)
-        fig.savefig(filename, dpi=dpi)
-        plt.close()
-
-
 def plot_grid_storage_investment(costs_df, filename, display, var=None):
     """Plot total grid and storage investment.
 
@@ -421,7 +193,7 @@ def plot_grid_storage_investment(costs_df, filename, display, var=None):
 
     ax.set_xlabel("Voltage level and component")
     ax.set_yscale("symlog")
-    ax.legend(("cross-border", "domestic", "foreign"))
+    ax.legend(labels=tic.unstack().columns.get_level_values("differentiation"))
     ax.autoscale()
 
     if display is True:
@@ -431,100 +203,6 @@ def plot_grid_storage_investment(costs_df, filename, display, var=None):
         fig.set_size_inches(10, 8, forward=True)
         fig.savefig(filename, dpi=100)
         plt.close()
-
-
-def power_price_plot(ego, filename, display):
-    """
-    Plot power price of calculated scenario of timesteps and carrier
-
-    Parameters
-    ----------
-    ego : :class:`ego.tools.io.eGo`
-        eGo ``eGo`` inclueds eTraGo and eDisGo results
-    filename: str
-        Filename and or path of location to store graphic
-    display: bool
-        Display plot
-
-    Returns
-    -------
-    plot :obj:`matplotlib.pyplot.show`
-            https://matplotlib.org/api/pyplot_api.html#matplotlib.pyplot.show
-    """
-    plt.rcdefaults()
-    #    colors = ego_colore()
-    carrier_colors = coloring()
-
-    fig, ax = plt.subplots()
-
-    # plot power_price
-    prc = ego.etrago.generator["power_price"]
-    bar_width = 0.35
-    opacity = 0.4
-
-    ind = np.arange(len(prc.index))  # the x locations for the groups
-    width = 0.35  # the width of the bars: can also be len(x) sequence
-
-    plt_colors = [carrier_colors[carrier] for carrier in prc.index]
-    #    plt_colors = colors['egoblue1']
-
-    ax.barh(ind, prc, align="center", color=plt_colors)
-    ax.set_yticks(ind)
-    ax.set_yticklabels(prc.index)
-    ax.invert_yaxis()
-
-    ax.set_xlabel("Power price in €/MWh")
-    ax.set_title("Power Costs per Carrier")
-
-    ax.autoscale(tight=True)
-
-    if display is True:
-        plt.show()
-    else:
-        fig = ax.get_figure()
-        fig.set_size_inches(10, 8, forward=True)
-        fig.savefig(filename, dpi=100)
-
-
-def plot_storage_use(ego, filename, display):
-    """Plot storage use by charge and discharge values
-
-    Parameters
-    ----------
-    ego : :class:`ego.tools.io.eGo`
-        eGo ``eGo`` inclueds eTraGo and eDisGo results
-    filename: str
-        Filename and or path of location to store graphic
-    display: bool
-        Display plot
-
-    Returns
-    -------
-    plot :obj:`matplotlib.pyplot.show`
-            https://matplotlib.org/api/pyplot_api.html#matplotlib.pyplot.show
-    """
-    colors = ego_colore()
-
-    ax = ego.etrago.storage_charges[["charge", "discharge"]].plot(
-        kind="bar",
-        title="Storage usage",
-        stacked=True,
-        color=([colors.get(key) for key in ["egoblue1", "egoblue2"]]),
-        figsize=(15, 10),
-        legend=True,
-        fontsize=12,
-    )
-    ax.set_xlabel("Kind of Storage", fontsize=12)
-    ax.set_ylabel("Charge and Discharge in MWh", fontsize=12)
-    ax.autoscale(tight=False)
-
-    if display is True:
-        plt.show()
-    else:
-        fig = ax.get_figure()
-        fig.set_size_inches(10, 8, forward=True)
-        fig.subplots_adjust(bottom=0.25)
-        fig.savefig(filename, dpi=100)
 
 
 def get_country(session, region=None):
@@ -576,7 +254,7 @@ def get_country(session, region=None):
     return country
 
 
-def prepareGD(session, subst_id=None, version=None):
+def prepareGD(session, subst_id=None, version=None, *, district_table=None):
     """Get MV grid districts for plotting form oedb.
 
     Parameters
@@ -593,7 +271,23 @@ def prepareGD(session, subst_id=None, version=None):
     region: ``geopandas.GeoDataFrame``
         GeoDataFrame inclueds MultiPolygon of selected MV grids
     """
+    if district_table is not None:
+        from shapely import wkt
+        from sqlalchemy import func
 
+        query = session.query(
+            district_table.c.bus_id,
+            func.ST_AsText(func.ST_Transform(district_table.c.geom, 4326)),
+        )
+        if subst_id != "all":
+            query = query.filter(district_table.c.bus_id.in_(subst_id))
+
+        rows = query.all()
+        return gpd.GeoDataFrame(
+            {"subst_id": [bus_id for bus_id, _ in rows]},
+            geometry=[wkt.loads(geometry) for _, geometry in rows],
+            crs="EPSG:4326",
+        )
     if version:
 
         query = session.query(EgoDpMvGriddistrict.subst_id, EgoDpMvGriddistrict.geom)
@@ -630,12 +324,10 @@ def prepareGD(session, subst_id=None, version=None):
         query = session.query(
             EgoGridMvGriddistrict.subst_id, EgoGridMvGriddistrict.geom
         )
-        Regions = [
-            (subst_id, shape.to_shape(geom))
-            for subst_id, geom in query.filter(
-                EgoGridMvGriddistrict.subst_id.in_(subst_id)
-            ).all()
-        ]
+        if subst_id != "all":
+            query = query.filter(EgoGridMvGriddistrict.subst_id.in_(subst_id))
+
+        Regions = [(region_id, shape.to_shape(geom)) for region_id, geom in query.all()]
 
     crs = {"init": "epsg:3035"}
     region = gpd.GeoDataFrame(Regions, columns=["subst_id", "geometry"], crs=crs)
@@ -655,6 +347,7 @@ def plot_edisgo_cluster(
     cmap="jet",
     labelsize=10,
     fontsize=10,
+    district_table=None,
 ):
     """Plot the Clustering of selected Dingo networks
 
@@ -685,7 +378,21 @@ def plot_edisgo_cluster(
 
     """
     session = ego.session
-    version = ego.json_file["eTraGo"]["gridversion"]
+    version = ego._json_file["eTraGo"].get("gridversion")
+    if (
+        district_table is None
+        and version is None
+        and ego._json_file.get("eDisGo", {}).get("legacy_ding0_grids") is False
+        and session.get_bind().url.host == "openenergyplatform.org"
+    ):
+        from sqlalchemy import MetaData, Table
+
+        district_table = Table(
+            "edut_00_080",
+            MetaData(),
+            schema="tables",
+            autoload_with=session.get_bind(),
+        )
     # get cluster
     if grid_choice:
         cluster = pd.read_csv(grid_choice, index_col=0)
@@ -701,8 +408,10 @@ def plot_edisgo_cluster(
     # get country Polygon
     cnty = get_country(session, region=region)
     # get grid districts singel
-    if ego.json_file["eGo"]["eDisGo"] is True:
-        gridcluster = prepareGD(session, cluster_id, version)
+    if ego._json_file["eGo"]["eDisGo"] is True:
+        gridcluster = prepareGD(
+            session, cluster_id, version, district_table=district_table
+        )
         gridcluster = gridcluster.merge(cluster, on="subst_id")
         # add percentage of grid representation
         gridcluster["percentage"] = (
@@ -711,36 +420,46 @@ def plot_edisgo_cluster(
         ) * 100
         gridcluster["percentage"] = gridcluster["percentage"].astype(float).round(2)
         # get represented grids
-        repre_grids = pd.DataFrame(
-            columns=["subst_id", "geometry", "cluster_id", "style"]
-        )
+        represented_parts = []
 
         for cluster in gridcluster.index:
 
             rep_id = gridcluster.represented_grids[cluster]
             # represented_grids
-            repre_grid = prepareGD(session, rep_id, version)
+            repre_grid = prepareGD(
+                session, rep_id, version, district_table=district_table
+            )
             repre_grid["cluster_id"] = gridcluster.subst_id[cluster]
 
-            repre_grids = repre_grids.append(repre_grid, ignore_index=True)
+            represented_parts.append(repre_grid)
 
-        # add common SRID
-        crs = {"init": "epsg:4326"}
-        repre_grids = gpd.GeoDataFrame(repre_grids, crs=crs)
+        if not represented_parts:
+            raise ValueError("No geometries found for the selected MV grid districts.")
+
+        repre_grids = gpd.GeoDataFrame(
+            pd.concat(represented_parts, ignore_index=True),
+            geometry="geometry",
+            crs="EPSG:4326",
+        )
 
     # get all MV grids
     bus_id = "all"
-    mvgrids = prepareGD(session, bus_id, version)
+    mvgrids = prepareGD(session, bus_id, version, district_table=district_table)
 
     # start plotting
     figsize = 5, 5
     fig, ax = plt.subplots(1, 1, figsize=(figsize))
 
-    cnty.plot(ax=ax, color="white", edgecolor="whitesmoke", alpha=0.5, linewidth=0.1)
+    cnty.plot(
+        ax=ax,
+        color="white",
+        edgecolor="dimgray",
+        linewidth=0.8,
+        alpha=1,
+    )
     mvgrids.plot(ax=ax, color="white", alpha=0.1, linewidth=0.1)
 
-    if ego.json_file["eGo"]["eDisGo"] is True:
-
+    if ego._json_file["eGo"]["eDisGo"] is True:
         repre_grids.plot(
             ax=ax,
             column="cluster_id",
@@ -758,6 +477,9 @@ def plot_edisgo_cluster(
             edgecolor="black",
             linewidth=1,
             legend=True,
+            vmin=0,
+            vmax=100,
+            legend_kwds={"label": "MV grid cluster weight (%)"},
         )
 
     # add storage distribution
@@ -773,7 +495,6 @@ def plot_edisgo_cluster(
     # cb = plt.colorbar(ax)
     # cb.ax.tick_params(labelsize=17)
 
-    ax.set_ylabel("weighting of MV grid cluster in %", fontsize=fontsize, rotation=270)
     ax.yaxis.set_label_coords(1.2, 0.5)
 
     ax.autoscale(tight=True)
@@ -810,10 +531,10 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
     """
 
     network = ego.etrago.network
-    session = open_oedb_session(ego)
+    session = ego.session
     # get scenario name from args
-    scn_name = ego.json_file["eTraGo"]["scn_name"]
-    version = ego.json_file["eTraGo"]["gridversion"]
+    scn_name = ego._json_file["eTraGo"]["scn_name"]
+    version = ego._json_file["eTraGo"].get("gridversion")
     # define SRID
     crs = {"init": "epsg:4326"}
 
@@ -938,13 +659,16 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
     # Add results
     # add expansion costs per line
     lines = network.lines
-    if "network" in ego.json_file["eTraGo"]["extendable"]:
-        lines["s_nom_expansion"] = lines.s_nom_opt.subtract(lines.s_nom, axis="index")
+    extendable = lines["s_nom_extendable"]
+    if extendable.any():
+        lines["s_nom_expansion"] = (lines["s_nom_opt"] - lines["s_nom_min"]).where(
+            extendable, 0.0
+        )
         lines["annuity"] = lines.s_nom_expansion.multiply(
             lines.capital_cost, axis="index"
-        )
+        ).where(extendable, 0.0)
         lines["overnight_cost"] = etrago_convert_overnight_cost(
-            lines["annuity"], ego.json_file, t=40, p=0.05
+            lines["annuity"], ego._json_file, t=40, p=0.05
         )
         lines["overnight_cost"] = lines["overnight_cost"].astype(float).round(0)
 
@@ -1068,7 +792,7 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
     ######################
     # add MV line loading
     # add grid districs
-    if ego.json_file["eGo"]["eDisGo"] is True:
+    if ego._json_file["eGo"]["eDisGo"] is True:
 
         grid_group = folium.FeatureGroup(
             name="Represented MV Grid district"
@@ -1197,52 +921,42 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
 
             if not isinstance(ego.edisgo.network[mv_grid_id], str):
 
-                mv_network = ego.edisgo.network[mv_grid_id].network.pypsa
+                grid = ego.edisgo.network[mv_grid_id]
+                buses = grid.topology.buses_df
+                lines = grid.topology.lines_df
+                mv_buses = buses.index[buses["v_nom"].ge(10)]
+                lines = lines.loc[
+                    lines["bus0"].isin(mv_buses) & lines["bus1"].isin(mv_buses)
+                ]
+                if lines.empty:
+                    continue
 
-                # get line Coordinates
-                x0 = mv_network.lines.bus0.loc[mv_network.lines.v_nom >= 10].map(
-                    mv_network.buses.x
-                )
-                x1 = mv_network.lines.bus1.loc[mv_network.lines.v_nom >= 10].map(
-                    mv_network.buses.x
-                )
+                x0 = lines["bus0"].map(buses["x"])
+                y0 = lines["bus0"].map(buses["y"])
+                x1 = lines["bus1"].map(buses["x"])
+                y1 = lines["bus1"].map(buses["y"])
 
-                y0 = mv_network.lines.bus0.loc[mv_network.lines.v_nom >= 10].map(
-                    mv_network.buses.y
-                )
-                y1 = mv_network.lines.bus1.loc[mv_network.lines.v_nom >= 10].map(
-                    mv_network.buses.y
-                )
-
-                # get content
-                grid_expansion_costs = ego.edisgo.network[
-                    mv_grid_id
-                ].network.results.grid_expansion_costs
-                lines = pd.concat(
-                    [mv_network.lines, grid_expansion_costs],
-                    axis=1,
-                    join_axes=[mv_network.lines.index],
-                )
-
-                lines = lines.loc[mv_network.lines.v_nom >= 10]
-                lines = lines.reindex()
-                cols = list(lines.columns)
+                grid_expansion_costs = grid.results.grid_expansion_costs
                 res_mv = ("overnight_costs", "capital_cost")
-                unit = ("EUR", "EUR/time step")
-                cols = [x for x in cols if x not in res_mv]
+                line_costs = (
+                    grid_expansion_costs.reindex(columns=["total_costs"])["total_costs"]
+                    .groupby(level=0)
+                    .sum()
+                )
+                overnight_costs = line_costs.reindex(lines.index, fill_value=0.0) * 1000
+                lines = lines.assign(
+                    overnight_costs=overnight_costs,
+                    capital_cost=edisgo_convert_capital_costs(
+                        overnight_costs, t=40, p=0.05, json_file=ego._json_file
+                    ),
+                )
+                unit = ("EUR", "EUR")
+                cols = [col for col in lines.columns if col not in res_mv]
                 # save results as csv
                 csv_print = False
 
-                if csv_print == True:
-                    geo_lines2 = pd.concat(
-                        [y0, x0, y1, x1], axis=1, join_axes=[y0.index]
-                    )
-
-                    line_export = pd.concat(
-                        [lines, geo_lines2], axis=1, join_axes=[lines.index]
-                    )
-
-                    line_export.to_csv(
+                if csv_print:
+                    lines.assign(y0=y0, x0=x0, y1=y1, x1=x1).to_csv(
                         "results/mv_line_results_" + str(mv_grid_id) + ".csv"
                     )
 
@@ -1310,37 +1024,30 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
 
             if not isinstance(ego.edisgo.network[mv_id], str):
 
-                pypsa_network = ego.edisgo.network[mv_id].network.pypsa
+                topology = ego.edisgo.network[mv_id].topology
+                buses = topology.buses_df
+                mv_buses = buses.loc[buses["v_nom"].ge(10)]
+                stores = topology.storage_units_df
+                stores = stores.loc[stores["bus"].isin(mv_buses.index)]
 
-                # create pypsa network only containing MV buses and lines
-                pypsa_plot = PyPSANetwork()
-                pypsa_plot.buses = pypsa_network.buses.loc[
-                    pypsa_network.buses.v_nom >= 10
-                ]
+                sto_x = stores["bus"].map(mv_buses["x"])
+                sto_y = stores["bus"].map(mv_buses["y"])
 
-                # add Coordinates
-                sto_x = pypsa_plot.storage_units.bus.map(pypsa_plot.buses.x)
-                sto_y = pypsa_plot.storage_units.bus.map(pypsa_plot.buses.y)
-                # sto_x = pypsa_plot.buses.x
-                # sto_y = pypsa_plot.buses.y
-
-                sto_cols = list(pypsa_plot.storage_units.columns)
-
-                for store in pypsa_plot.storage_units.index:
+                for store, parameters in stores.iterrows():
                     popup = """ <b>Storage:</b> {} <br>
                                 <hr>
                                 <b>Parameter: </b><br>""".format(
                         store,
                     )
-                    for col in sto_cols:
+                    for col, value in parameters.items():
                         popup += """ {}: {} <br>
                         """.format(
-                            col, pypsa_plot.storage_units[col][store]
+                            col, value
                         )
 
                     folium.CircleMarker(
                         location=([sto_y[store], sto_x[store]]),
-                        radius=pypsa_plot.storage_units["p_nom"],
+                        radius=float(parameters["p_nom"]),
                         popup=popup,
                         color="#3186cc",
                         fill=True,
@@ -1358,7 +1065,7 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
 
     # add legend
     # add layer groups
-    if ego.json_file["eGo"]["eDisGo"] is True:
+    if ego._json_file["eGo"]["eDisGo"] is True:
 
         repgrid_group.add_to(mp)
         grid_group.add_to(mp)
@@ -1382,7 +1089,7 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
     url = "https://openego.readthedocs.io/en/master/_images/open_ego_icon_web.png"
     FloatImage(url, bottom=0, left=5).add_to(mp)
 
-    if ego.json_file["eGo"]["eDisGo"] is True:
+    if ego._json_file["eGo"]["eDisGo"] is True:
         mp = iplot_griddistrict_legend(mp=mp, repre_grids=repre_grids, start=True)
 
     mp = iplot_totalresults_legend(mp=mp, ego=ego, start=True)
@@ -1407,8 +1114,7 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
         subprocess.check_call(
             ["cutycapt", "--url={}".format(url2), "--out={}".format(outfn)]
         )
-    # close oedb
-    session.close()
+
     logger.info("Done")
 
 
@@ -1721,9 +1427,11 @@ def iplot_totalresults_legend(mp, ego, start=False):
     if start:
 
         # get data
-        total = ego.total_investment_costs.rename(
-            columns={"capital_cost": "annuity_costs"}
-        )
+        total = ego.total_investment_costs
+        if total.empty:
+            return mp
+
+        total = total.rename(columns={"capital_cost": "annuity_costs"})
         # change format
         total["overnight_costs"] = (total["overnight_costs"] / 1000000).map(
             "M€ {:,.2f}".format
@@ -1799,58 +1507,22 @@ def iplot_totalresults_legend(mp, ego, start=False):
 
 
 def _get_mv_plot_res(ego, mv_grid_id):
-    """Prepare mv results."""
-    logger.disabled = True
+    """Prepare LV and MV costs for the grid district popup."""
+    grid = ego.edisgo.network[mv_grid_id]
+    costs = grid.results.grid_expansion_costs
+    columns = ["overnight_costs", "capital_cost"]
+    if costs.empty:
+        return pd.DataFrame(0.0, index=columns, columns=[0]), pd.DataFrame(
+            0.0, index=columns, columns=[0]
+        )
 
-    pypsa_network = ego.edisgo.network[mv_grid_id].network.pypsa
-
-    # create pypsa network only containing MV buses and lines
-    pypsa_plot = PyPSANetwork()
-    pypsa_plot.buses = pypsa_network.buses.loc[pypsa_network.buses.v_nom >= 10]
-    # filter buses of aggregated loads and generators
-    pypsa_plot.buses = pypsa_plot.buses[~pypsa_plot.buses.index.str.contains("agg")]
-    pypsa_plot.lines = pypsa_network.lines[
-        pypsa_network.lines.bus0.isin(pypsa_plot.buses.index)
-    ][pypsa_network.lines.bus1.isin(pypsa_plot.buses.index)]
-
-    grid_expansion_costs = ego.edisgo.network[
-        mv_grid_id
-    ].network.results.grid_expansion_costs
-
-    bus_cost = pd.concat(
-        [pypsa_plot.buses, grid_expansion_costs],
-        axis=1,
-        join_axes=[pypsa_plot.buses.index],
+    overnight_costs = costs["total_costs"] * 1000
+    popup_costs = pd.DataFrame({"overnight_costs": overnight_costs})
+    popup_costs["capital_cost"] = edisgo_convert_capital_costs(
+        overnight_costs, t=40, p=0.05, json_file=ego._json_file
     )
 
-    costs_lv_stations = grid_expansion_costs[
-        grid_expansion_costs.index.str.contains("LVStation")
-    ]
-    costs_lv_stations["station"] = (
-        costs_lv_stations.reset_index()["index"]
-        .apply(lambda _: "_".join(_.split("_")[0:2]))
-        .values
-    )
-    costs_lv_stations = costs_lv_stations.groupby("station").sum()
-    costs_mv_station = grid_expansion_costs[
-        grid_expansion_costs.index.str.contains("MVStation")
-    ]
-    costs_mv_station["station"] = (
-        costs_mv_station.reset_index()["index"]
-        .apply(lambda _: "_".join(_.split("_")[0:2]))
-        .values
-    )
-    costs_mv_station = costs_mv_station.groupby("station").sum()
-
-    costs_lv_stations_total = costs_lv_stations[
-        ["overnight_costs", "capital_cost"]
-    ].sum()
-
-    costs_mv_station_total = costs_mv_station[["overnight_costs", "capital_cost"]].sum()
-
-    costs_lv_stations_total = pd.DataFrame(costs_lv_stations_total)
-    costs_mv_station_total = pd.DataFrame(costs_mv_station_total)
-
-    logger.disabled = False
-
-    return costs_lv_stations_total, costs_mv_station_total
+    voltage_level = costs["voltage_level"]
+    lv_costs = popup_costs.loc[voltage_level.eq("lv")].sum()
+    mv_costs = popup_costs.loc[voltage_level.eq("mv")].sum()
+    return lv_costs.to_frame(name=0), mv_costs.to_frame(name=0)
