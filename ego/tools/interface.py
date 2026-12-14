@@ -501,14 +501,17 @@ def get_etrago_results_per_bus(bus_id, etrago_obj, pf_post_lopf, max_cos_phi_ren
             index=timeseries_index,
         )
 
-        # get total capacity of fluctuating renewables in MVLV grid
-        p_nom_agg = agg_weather_dep_gens_df.p_nom.sum()
         for index, carrier, p_nom in weather_dep_gens_df[
             ["carrier", "p_nom"]
         ].itertuples():
+            # Get capacity per carrier
+            # (aggregating solar rooftop and solar ground mounted)
+            p_nom_per_carrier = agg_weather_dep_gens_df[
+                agg_weather_dep_gens_df.carrier==carrier].p_nom.sum()
+
             p_series = etrago_obj.generators_t["p"][index]
             p_max_pu_series = etrago_obj.generators_t["p_max_pu"][index]
-            p_max_pu_normed_series = p_max_pu_series * p_nom / p_nom_agg
+            p_max_pu_normed_series = p_max_pu_series * p_nom / p_nom_per_carrier
 
             if pf_post_lopf:
                 q_series = etrago_obj.generators_t["q"][index]
@@ -528,7 +531,7 @@ def get_etrago_results_per_bus(bus_id, etrago_obj, pf_post_lopf, max_cos_phi_ren
                         elif q < q_min:
                             q = q_min
                         q_series[timestep] = q
-                q_normed_series = q_series / p_nom_agg
+                q_normed_series = q_series / p_nom_per_carrier
             else:
                 q_normed_series = pd.Series(0.0, index=timeseries_index)
 
