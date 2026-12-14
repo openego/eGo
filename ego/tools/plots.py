@@ -721,36 +721,10 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
 
     logger.info("Added Lines")
 
-    # Create ehv/hv storage expantion plot
-    store_group = folium.FeatureGroup(name="Storage expantion (ehv/hv)")  # , show=True
-
-    stores = network.storage_units[
-        network.storage_units.carrier == "extendable_storage"
-    ]
-
-    # differentiation of storage units
-    batteries = stores[stores.max_hours == 6]
-    hydrogen = stores[stores.max_hours == 168]
-
-    # sum by type and bus
-    storage_distribution = (
-        network.storage_units.p_nom_opt[stores.index]
-        .groupby(network.storage_units.bus)
-        .sum()
-        .reindex(network.buses.index, fill_value=0.0)
-    )
-    battery_distribution = (
-        network.storage_units.p_nom_opt[batteries.index]
-        .groupby(network.storage_units.bus)
-        .sum()
-        .reindex(network.buses.index, fill_value=0.0)
-    )
-    hydrogen_distribution = (
-        network.storage_units.p_nom_opt[hydrogen.index]
-        .groupby(network.storage_units.bus)
-        .sum()
-        .reindex(network.buses.index, fill_value=0.0)
-    )
+    store_group = folium.FeatureGroup(name="Storage expansion (ehv/hv)")
+    units = network.storage_units
+    expansion_mw = units.p_nom_opt - units.p_nom_min
+    stores = units.loc[units.p_nom_extendable & (expansion_mw > 0)]
 
     # add Coordinates
     sto_x = stores.bus.map(network.buses.x)
@@ -758,7 +732,7 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
 
     cols = list(network.storage_units.columns)
 
-    sto_max = stores.p_nom_opt.max()
+    max_expansion_mw = expansion_mw.loc[stores.index].max()
 
     for store in stores.index:
         popup = """ <b>Storage:</b> {} <br>
@@ -770,22 +744,16 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
         for col in cols:
             popup += """ {}: {} <br>""".format(col, stores[col][store])
 
-        # get storage radius by p_nom_opt (MW) if lager as 1 KW
-        if (stores["p_nom_opt"][store] > 7.4e-04) & (
-            stores["capital_cost"][store] > 10
-        ):
-
-            radius = 3 ** (1 + stores["p_nom_opt"][store] / sto_max)
-            # add singel storage
-            folium.CircleMarker(
-                location=([sto_y[store], sto_x[store]]),
-                radius=radius,
-                popup=popup,
-                color="#3186cc",
-                fill=True,
-                fill_color="#3186cc",
-                weight=1,
-            ).add_to(store_group)
+        radius = 3 ** (1 + expansion_mw.at[store] / max_expansion_mw)
+        folium.CircleMarker(
+            location=([sto_y[store], sto_x[store]]),
+            radius=radius,
+            popup=popup,
+            color="#3186cc",
+            fill=True,
+            fill_color="#3186cc",
+            weight=1,
+        ).add_to(store_group)
 
     logger.info("Added storages")
 
