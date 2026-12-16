@@ -27,6 +27,8 @@ import pandas as pd
 import sys
 import warnings
 
+import matplotlib.pyplot as plt
+
 from time import localtime, strftime
 
 from sqlalchemy.orm import scoped_session, sessionmaker
@@ -310,7 +312,7 @@ def check_row_consistency(
 
     return dev[bad_rows]
 
-def check_edisgo_results_per_grid(ego, mv_id, atol = 2e-5, plot=False):
+def check_edisgo_results_per_grid(ego, mv_id, atol = 2e-5, save_plot=False):
     """
     Checks if etrago results, overlying grid data and edisgo results match for
     one mv grid.
@@ -350,12 +352,10 @@ def check_edisgo_results_per_grid(ego, mv_id, atol = 2e-5, plot=False):
     hp_etrago = ego.etrago.disaggregated_network.links[
         ego.etrago.disaggregated_network.links.carrier.str.contains("heat")]
 
-    hp_etrago = hp_etrago[hp_etrago.bus0.str.contains('32377')]
+    hp_etrago = hp_etrago[hp_etrago.bus0.str.contains(str(mv_id))]
 
     hp_etrago_ts = ego.etrago.disaggregated_network.links_t.p0.loc[
         :, hp_etrago.index.values].sum(axis=1)
-
-    hp_etrago_ts.index += pd.DateOffset(days=6*366+18*365)
 
     df_hp = pd.DataFrame(data = {
         "overlying_grid": hp_og.loc[hp_edisgo.index],
@@ -375,12 +375,10 @@ def check_edisgo_results_per_grid(ego, mv_id, atol = 2e-5, plot=False):
     cp_etrago = ego.etrago.disaggregated_network.links[
         ego.etrago.disaggregated_network.links.carrier.str.contains("charger")]
 
-    cp_etrago = cp_etrago[cp_etrago.bus0.str.contains('32377')]
+    cp_etrago = cp_etrago[cp_etrago.bus0.str.contains(str(mv_id))]
 
     cp_etrago_ts = ego.etrago.disaggregated_network.links_t.p0.loc[
         :, cp_etrago.index.values].sum(axis=1)
-
-    cp_etrago_ts.index += pd.DateOffset(days=6*366+18*365)
 
     df_cp = pd.DataFrame(data = {
         "overlying_grid": cp_og[edisgo.timeseries.loads_active_power.index],
@@ -413,8 +411,8 @@ def check_edisgo_results_per_grid(ego, mv_id, atol = 2e-5, plot=False):
     p_nom_per_carrier = gens.loc[gen_cols].groupby("type").p_nom.sum()
 
     gen_og = (
-        edisgo.overlying_grid.renewables_potential * p_nom_per_carrier.sum()
-        ).squeeze() - edisgo.overlying_grid.renewables_curtailment
+        edisgo.overlying_grid.renewables_potential * p_nom_per_carrier).sum(axis=1)
+    - edisgo.overlying_grid.renewables_curtailment
 
     df_gen = pd.DataFrame(data = {
         "overlying_grid": gen_og[
@@ -435,11 +433,21 @@ def check_edisgo_results_per_grid(ego, mv_id, atol = 2e-5, plot=False):
             stacklevel=2,
         )
 
-    if plot:
-        df_hp.plot(title=f"Heat Pumps {mv_id}")
-        df_cp.plot(title=f"Charging points {mv_id}")
-        df_sto.plot(title=f"Storage units usage {mv_id}")
-        df_gen.plot(title=f"VRES dispatch {mv_id}")
+    if save_plot:
+        
+        path = ego._json_file["eGo"]["result_export_path"]+"/"
+        fig, axes = plt.subplots(4, 1, figsize=(12, 14), sharex=True)
+
+        df_hp.plot(ax=axes[0], title=f"Heat Pumps {mv_id}")
+        df_cp.plot(ax=axes[1], title=f"Charging points {mv_id}")
+        df_sto.plot(ax=axes[2], title=f"Storage units usage {mv_id}")
+        df_gen.plot(ax=axes[3], title=f"VRES dispatch {mv_id}")
+        
+        fig.tight_layout()
+        
+        os.makedirs(path, exist_ok=True)
+        fig.savefig(os.path.join(path, f"check_overlying_dispatch_{mv_id}.png"), dpi=150, bbox_inches="tight")
+        plt.close(fig)
 
 def validate_etrago_edisgo_interface(ego):
     """
@@ -457,4 +465,4 @@ def validate_etrago_edisgo_interface(ego):
     """
 
     for mv_id in ego.edisgo.network.keys():
-        check_edisgo_results_per_grid(ego, mv_id, plot=False)
+        check_edisgo_results_per_grid(ego, mv_id, save_plot=True)
