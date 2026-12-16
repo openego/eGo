@@ -553,6 +553,11 @@ def edisgo_grid_investment(edisgo, json_file):
         Dataframe containing annuity costs per voltage level
     """
 
+    successful_grids = edisgo.successful_grids
+    if successful_grids <= 0:
+        logger.warning("Cannot estimate grid investment costs without successful grids.")
+        return None
+
     t = 40
     p = 0.05
     logger.info("For all components T={} and p={} is used".format(t, p))
@@ -571,7 +576,7 @@ def edisgo_grid_investment(edisgo, json_file):
         if costs_single is None or costs_single.empty:
             logger.info("No expansion costs for grid {}".format(key))
             continue
-        costs_single.rename(columns={"total_costs": "overnight_costs"}, inplace=True)
+        costs_single = costs_single.rename(columns={"total_costs": "overnight_costs"})
 
         # continue if this grid was not reinforced
         if costs_single["overnight_costs"].sum() == 0.0:
@@ -614,7 +619,6 @@ def edisgo_grid_investment(edisgo, json_file):
             aggr_costs[["capital_cost", "overnight_costs"]] * 1000
         )
 
-        successful_grids = edisgo.successful_grids
         if successful_grids < 1:
             logger.warning(
                 "Only {} % of the grids were calculated.\n".format(

@@ -503,7 +503,7 @@ class EDisGoNetworks:
         including the cluster weightings
         """
 
-        total, success, fail = 0, 0, 0
+        total, success = 0, 0
         for key, value in self._edisgo_grids.items():
 
             weight = self._grid_choice.loc[
@@ -511,11 +511,9 @@ class EDisGoNetworks:
             ]["no_of_points_per_cluster"].values[0]
 
             total += weight
-            if hasattr(value, "network"):
+            if hasattr(value, "results") or hasattr(value, "network"):
                 success += weight
-            else:
-                fail += weight
-        return success / total
+        return success / total if total else 0.0
 
     def _identify_extended_storages(self):
 
