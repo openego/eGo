@@ -335,6 +335,24 @@ def prepareGD(session, subst_id=None, version=None, *, district_table=None):
     return region
 
 
+def _district_table_for_plot(ego, version):
+    session = ego.session
+    if (
+        version is None
+        and ego._json_file.get("eDisGo", {}).get("legacy_ding0_grids") is False
+        and session.get_bind().url.host == "openenergyplatform.org"
+    ):
+        from sqlalchemy import MetaData, Table
+
+        return Table(
+            "edut_00_080",
+            MetaData(),
+            schema="tables",
+            autoload_with=session.get_bind(),
+        )
+    return None
+
+
 def plot_edisgo_cluster(
     ego,
     filename,
@@ -379,20 +397,8 @@ def plot_edisgo_cluster(
     """
     session = ego.session
     version = ego._json_file["eTraGo"].get("gridversion")
-    if (
-        district_table is None
-        and version is None
-        and ego._json_file.get("eDisGo", {}).get("legacy_ding0_grids") is False
-        and session.get_bind().url.host == "openenergyplatform.org"
-    ):
-        from sqlalchemy import MetaData, Table
-
-        district_table = Table(
-            "edut_00_080",
-            MetaData(),
-            schema="tables",
-            autoload_with=session.get_bind(),
-        )
+    if district_table is None:
+        district_table = _district_table_for_plot(ego, version)
     # get cluster
     if grid_choice:
         cluster = pd.read_csv(grid_choice, index_col=0)
@@ -767,7 +773,8 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
         )  # , show=False
 
         subst_id = list(ego.edisgo.grid_choice.the_selected_network_id)
-        district = prepareGD(session, subst_id, version)
+        district_table = _district_table_for_plot(ego, version)
+        district = prepareGD(session, subst_id, version, district_table=district_table)
 
         # Add for loop
         crs = {"init": "epsg:4326"}
@@ -842,7 +849,9 @@ def igeoplot(ego, tiles=None, geoloc=None, save_image=False):
 
             cluster_id = list(cluster.represented_grids[idx])
             # represented_grids
-            repre_grid = prepareGD(session, cluster_id, version)
+            repre_grid = prepareGD(
+                session, cluster_id, version, district_table=district_table
+            )
             repre_grid["cluster_id"] = cluster.subst_id[idx]
 
             repre_grids = repre_grids.append(repre_grid, ignore_index=True)
