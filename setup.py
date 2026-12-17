@@ -19,8 +19,9 @@ def read(fname):
 
 
 req = [
-    "etrago == 0.11.1",
     "edisgo >= 0.4.0",
+    "egoio",
+    "etrago == 0.11.1",
 ]
 
 dev_req = [
