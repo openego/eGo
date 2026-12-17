@@ -1,0 +1,19 @@
+Release v0.4.0 (December 17, 2026)
+++++++++++++++++++++++++++++++++++
+
+Updated versions of eTraGo and eDisGo are now integrated. 
+Calculations with sector-coupled data models are now possible.
+
+Added features
+--------------
+
+* Updates to new package versions (Python, eDisGo, eTraGo)
+* Adjust the documentation to current features and new projects
+* Add interface to data from OEP or local database
+* Class design of eGo object was restructured
+* New minimal test setting for eGo workflow to run all grid levels
+
+Fixes
+-----
+
+* Variety of bug fixes to be in line with new package versions
