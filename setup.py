@@ -1,17 +1,15 @@
-# -*- coding: utf-8 -*-
-
-# flake8: noqa: F401, F601
 import os
 
 from setuptools import find_packages, setup
 
 __copyright__ = (
-    "Flensburg University of Applied Sciences, "
-    "Europa-Universität Flensburg, "
-    "Centre for Sustainable Energy Systems"
+    "Flensburg University of Applied Sciences,"
+    "Europa-Universität Flensburg, Centre for Sustainable Energy Systems"
+    "Reiner-Lemoine-Institut"
 )
 __license__ = "GNU Affero General Public License Version 3 (AGPL-3.0)"
-__author__ = "wolf_bunke, maltesc"
+__author__ = ("wolf_bunke, maltesc, ClaraBuettner, KathiEsterl, "
+              "MoritzSchloesser, joda9")
 
 
 def read(fname):
@@ -45,9 +43,9 @@ extras = {
 
 setup(
     name="eGo",
-    version="0.3.4",
-    author="wolfbunke, maltesc",
-    author_email="wolf-dieter.bunke@uni-flensburg.de",
+    version="0.4.0",
+    author="wolfbunke, maltesc, ClaraBuettner, KathiEsterl, MoritzSchloesser, joda9",
+    author_email="",
     description=("A cross-grid-level electricity grid and storage optimization tool."),
     long_description=read("README.rst"),
     url="https://github.com/openego/eGo",
