@@ -19,8 +19,8 @@ def read(fname):
 
 
 req = [
-    "etrago @ git+https://github.com/openego/eTraGo.git@dev#egg=etrago",
-    "edisgo @ git+https://github.com/openego/eDisGo.git@dev#egg=edisgo",
+    "etrago == 0.11.1",
+    "edisgo >= 0.4.0",
 ]
 
 dev_req = [
