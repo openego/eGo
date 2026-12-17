@@ -19,7 +19,7 @@
 # File description
 """
 This is the application file for the tool eGo. The application eGo calculates
-the distribution and transmission grids of eTraGo and eDisGo.
+the transmission and distribution grids of eTraGo and eDisGo.
 
 .. note:: Note, the data source of eGo relies on
           the Open Energy Database. - The registration for the public
@@ -29,25 +29,32 @@ the distribution and transmission grids of eTraGo and eDisGo.
 
 import os
 
-if not 'READTHEDOCS' in os.environ:
+if not "READTHEDOCS" in os.environ:
     from tools.io import eGo
     from tools.utilities import define_logging
-    logger = define_logging(name='ego')
 
-__copyright__ = ("Flensburg University of Applied Sciences, "
-                 "Europa-Universität Flensburg, "
-                 "Centre for Sustainable Energy Systems")
+    logger = define_logging(name="ego")
+
+__copyright__ = (
+    "Flensburg University of Applied Sciences, "
+    "Europa-Universität Flensburg, "
+    "Centre for Sustainable Energy Systems",
+    "Reiner-Lemoine-Institut"
+)
 __license__ = "GNU Affero General Public License Version 3 (AGPL-3.0)"
-__author__ = "wolf_bunke, maltesc"
+__author__ = ("wolf_bunke, maltesc, ClaraBuettner, KathiEsterl, "
+              "MoritzSchloesser, joda9")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
-    logger.info('Start calculation')
+    logger.info("Start calculation")
 
-    ego = eGo(jsonpath='scenario_setting.json')
-#    logger.info('Print results')
-#    ego.etrago_line_loading()
-#    print(ego.etrago.generator)
-#    print(ego.etrago.storage_costs)
-#    print(ego.etrago.operating_costs)
+    # Initialize eGo object
+    ego = eGo(jsonpath="eGo_workflow.json")
+
+    # Run eGo
+    ego.run()
+
+    # Check interface between transmission and distribution grids
+    ego.validate_interface()
