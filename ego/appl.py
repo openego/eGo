@@ -38,7 +38,8 @@ if not "READTHEDOCS" in os.environ:
 __copyright__ = (
     "Flensburg University of Applied Sciences, "
     "Europa-Universität Flensburg, "
-    "Centre for Sustainable Energy Systems"
+    "Centre for Sustainable Energy Systems",
+    "Reiner-Lemoine-Institut"
 )
 __license__ = "GNU Affero General Public License Version 3 (AGPL-3.0)"
 __author__ = ("wolf_bunke, maltesc, ClaraBuettner, KathiEsterl, "
