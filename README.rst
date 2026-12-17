@@ -1,14 +1,10 @@
-|readthedocs| |badge_githubstars| |zenodo|
+|readthedocs|
 
 -----
 
 
 .. image:: doc/images/open_ego_logo.png
    :alt: eGo logo
-
-
-*A cross-grid-level electricity grid and storage optimization tool*
-| `openegoproject.wordpress.com <https://openegoproject.wordpress.com/>`_
 
 
 ---
@@ -21,16 +17,6 @@ for power grids based on `eTraGo <http://eTraGo.readthedocs.io/>`_ and
 can be found on
 `openego.readthedocs.io <https://openego.readthedocs.io/>`_ .
 
-.. contents::
-
-------------
-Installation
-------------
-
-Please follow the
-`installation instructions <doc/installation.rst>`_
-for the recommended developer setup.
-
 
 -------
 License
@@ -40,7 +26,7 @@ License
 © Flensburg University of Applied Sciences,
 *Centre for Sustainable Energy Systems*
 © DLR Institute for Networked Energy Systems,
-© Reiner-Lemoine-Institute"
+© Reiner-Lemoine-Institute
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU Affero General Public License as published by the Free
@@ -56,15 +42,6 @@ You should have received a copy of the GNU General Public License along with
 this program. If not, see https://www.gnu.org/licenses/.
 
 
-
-.. |badge_githubstars| image:: https://img.shields.io/github/stars/openego/eGo.svg?style=flat-square&label=github%20stars
-    :target: https://github.com/openego/eGo/
-    :alt: GitHub stars
-
-
 .. |readthedocs| image:: https://readthedocs.org/projects/openego/badge/?version=master
     :target: http://openego.readthedocs.io/en/latest/?badge=master
     :alt: Documentation Status
-
-.. |zenodo| image:: https://zenodo.org/badge/87306120.svg
-    :target: https://zenodo.org/badge/latestdoi/87306120
