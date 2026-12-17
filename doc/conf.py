@@ -156,7 +156,7 @@ master_doc = "index"
 
 # General information about the project.
 project = "eGo"
-copyright = "2015-2026, eGo-Team"
+copyright = u'2015-2026, Flensburg University of Applied Sciences, Europa-Universität Flensburg, Centre for Sustainable Energy Systems, Reiner-Lemoine-Institut'
 author = "eGo-Team"
 
 
